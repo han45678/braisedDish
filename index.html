@@ -53,6 +53,8 @@
       --text-main: #fdf6f2;
       --text-sub: #bfa396;
       --line: rgba(255, 230, 214, 0.09);
+      --ad-slot-h: 60px;
+      --ad-bar-h: calc(var(--ad-slot-h) + 8px + env(safe-area-inset-bottom, 0px));
     }
 
     * {
@@ -92,16 +94,16 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 100vh;
-      min-height: 100dvh;
-      overflow-x: hidden;
+      height: 100vh;
+      height: 100dvh;
+      padding-bottom: var(--ad-bar-h);
+      overflow: hidden;
     }
 
     .app-shell {
       width: 100%;
       max-width: 490px;
-      height: 100vh;
-      height: 100dvh;
+      height: 100%;
       max-height: 950px;
       background: linear-gradient(180deg, #26120c 0%, #130806 100%);
       display: flex;
@@ -113,8 +115,7 @@
 
     @media (min-width: 520px) {
       .app-shell {
-        height: 94vh;
-        height: 94dvh;
+        height: 94%;
         border-radius: 34px;
       }
     }
@@ -1077,6 +1078,98 @@
       font-weight: 800;
       cursor: pointer;
     }
+
+    /* 底部固定橫幅廣告（468x60）：主畫面自動扣除 --ad-bar-h，不遮擋介面 */
+    #ad-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--ad-bar-h);
+      padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(11, 4, 3, 0.96);
+      border-top: 1px solid var(--line);
+      overflow: hidden;
+      z-index: 60;
+      touch-action: auto;
+    }
+
+    #ad-slot {
+      width: 468px;
+      height: 60px;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+
+    #ad-slot iframe {
+      display: block;
+      border: 0;
+    }
+
+    /* 偵測到廣告遮蔽器：蓋住整個畫面並停用遊戲（ID 與 class 避開 ad / block 字樣） */
+    .guard-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      text-align: center;
+      background: radial-gradient(circle at 50% 18%, #3d1a11 0%, #0b0403 100%);
+    }
+
+    .guard-overlay[hidden] {
+      display: none !important;
+    }
+
+    .guard-overlay h1 {
+      margin: 0 0 4px;
+      font-size: clamp(26px, 7vw, 38px);
+      font-weight: 900;
+      color: var(--yellow);
+      text-wrap: balance;
+    }
+
+    .guard-overlay p {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .guard-overlay small {
+      max-width: 360px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-sub);
+    }
+
+    .guard-btn {
+      margin-top: 12px;
+      min-height: 44px;
+      padding: 12px 28px;
+      border: none;
+      border-radius: 14px;
+      background: var(--yellow);
+      color: #0b0403;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .guard-btn:active {
+      transform: scale(0.97);
+    }
   </style>
 </head>
 <body>
@@ -1222,6 +1315,14 @@
       <button class="close-modal-btn" type="button" onclick="closeCheckoutModal()">繼續調整滷味</button>
     </div>
   </div>
+</div>
+
+<!-- 偵測到廣告遮蔽器：蓋住整個畫面並停止遊戲（ID 與 class 避開 ad / block 字樣，防止被擋廣告外掛直接隱藏） -->
+<div id="guard-overlay" class="guard-overlay" role="alertdialog" aria-modal="true" aria-labelledby="guard-title" aria-describedby="guard-desc" hidden>
+  <h1 id="guard-title">請關閉廣告遮蔽器</h1>
+  <p id="guard-desc">古早味滷味模擬器需要關閉擋廣告功能才能遊玩</p>
+  <small>請將本站加入白名單，或關閉擋廣告外掛／瀏覽器內建防護後重新載入</small>
+  <button type="button" class="guard-btn" id="guard-reload-btn">我已關閉，重新載入</button>
 </div>
 
 <script>
@@ -3463,8 +3564,121 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeCheckoutModal();
 });
 
+// 底部橫幅廣告縮放與擋廣告四層偵測
+let guardTriggered = false;
+
+function setupAdBarLayout() {
+  const AD_W = 468;
+  const AD_H = 60;
+  const fitAdBar = () => {
+    const adSlot = document.getElementById('ad-slot');
+    if (!adSlot) return;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const scale = Math.min(1, vw / AD_W);
+    adSlot.style.transform = scale < 1 ? `scale(${scale})` : '';
+    document.documentElement.style.setProperty('--ad-slot-h', `${Math.ceil(AD_H * scale)}px`);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitAdBar, { once: true });
+  else fitAdBar();
+  window.addEventListener('resize', fitAdBar);
+  return fitAdBar;
+}
+
+function setupAdBlockGuard() {
+  const overlay = document.getElementById('guard-overlay');
+  if (!overlay) return;
+  const isLocalDev = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  if (isLocalDev) return;
+
+  const reloadBtn = document.getElementById('guard-reload-btn');
+  if (reloadBtn) reloadBtn.addEventListener('click', () => location.reload());
+
+  let bait = null;
+  let checkTimer = null;
+
+  const activateBlock = () => {
+    if (guardTriggered) return;
+    guardTriggered = true;
+    if (checkTimer) { clearInterval(checkTimer); checkTimer = null; }
+    overlay.hidden = false;
+    const shell = document.querySelector('.app-shell');
+    if (shell) { shell.inert = true; shell.style.display = 'none'; }
+    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+    if (reloadBtn) reloadBtn.focus();
+  };
+
+  const confirmOnlineThenBlock = () => {
+    if (guardTriggered || navigator.onLine === false) return;
+    if (!window.fetch) { activateBlock(); return; }
+    fetch(`${location.pathname}?ping=${Date.now()}`, { method: 'HEAD', cache: 'no-store' })
+      .then(r => { if ((r.ok || r.status > 0) && navigator.onLine !== false) activateBlock(); })
+      .catch(() => {});
+  };
+
+  window.addEventListener('error', e => {
+    const t = e && e.target;
+    if (t && t.tagName === 'SCRIPT' && /bauval\.org/i.test(t.src || '')) confirmOnlineThenBlock();
+  }, true);
+
+  const ensureBait = () => {
+    if (bait || !document.body) return;
+    bait = document.createElement('div');
+    bait.className = 'adsbox ad-banner ad-placement pub_300x250 textads banner-ads';
+    bait.setAttribute('aria-hidden', 'true');
+    bait.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:300px;height:250px;pointer-events:none;';
+    bait.innerHTML = '&nbsp;';
+    document.body.appendChild(bait);
+  };
+
+  const isHiddenByFilter = (el, minSize) => {
+    if (!el || !document.body.contains(el)) return true;
+    const cs = window.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.1) return true;
+    return el.offsetHeight < minSize || el.getBoundingClientRect().height < minSize;
+  };
+
+  const checkDomFilters = () => {
+    if (guardTriggered) return;
+    ensureBait();
+    if (bait && isHiddenByFilter(bait, 10)) { activateBlock(); return; }
+    const adBar = document.getElementById('ad-bar');
+    const adSlot = document.getElementById('ad-slot');
+    if (isHiddenByFilter(adBar, 10) || isHiddenByFilter(adSlot, 10)) { activateBlock(); return; }
+    const iframes = adSlot.querySelectorAll('iframe');
+    for (let i = 0; i < iframes.length; i++) {
+      const ifr = iframes[i];
+      if (Number(ifr.getAttribute('width')) >= 100 && Number(ifr.getAttribute('height')) >= 30) {
+        if (ifr.style.display !== 'none' && isHiddenByFilter(ifr, 10)) { activateBlock(); return; }
+      }
+    }
+  };
+
+  const probeAdNetwork = () => {
+    if (guardTriggered || !window.fetch || navigator.onLine === false) return;
+    fetch(`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?_=${Date.now()}`, {
+      mode: 'no-cors', cache: 'no-store'
+    }).catch(() => confirmOnlineThenBlock());
+  };
+
+  const startChecks = () => {
+    ensureBait();
+    setTimeout(checkDomFilters, 150);
+    setTimeout(checkDomFilters, 800);
+    checkTimer = setInterval(checkDomFilters, 2500);
+    probeAdNetwork();
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startChecks, { once: true });
+  else startChecks();
+}
+
+const fitAdBar = setupAdBarLayout();
+setupAdBlockGuard();
+
 // 初始化介面與 3D 滷味碗
 window.onload = function () {
+  fitAdBar();
+  if (guardTriggered) return;
   try {
     state.soundOn = localStorage.getItem('luwei-sound') !== '0';
   } catch (e) {}
@@ -3494,5 +3708,21 @@ window.onload = function () {
   }
 };
 </script>
+
+<!-- 底部固定橫幅廣告（468x60）：固定在畫面最下方，主畫面自動扣除廣告列高度，不遮擋介面 -->
+<div id="ad-bar">
+  <div id="ad-slot">
+    <script>
+      atOptions = {
+        'key': '4b204b7ea64343ec8ec1b3b6cd79e514',
+        'format': 'iframe',
+        'height': 60,
+        'width': 468,
+        'params': {}
+      };
+    </script>
+    <script data-cfasync="false" src="https://bauval.org/22/4b204b7ea64343ec8ec1b3b6cd79e514"></script>
+  </div>
+</div>
 </body>
 </html>
